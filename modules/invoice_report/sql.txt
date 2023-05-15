@@ -1,0 +1,89 @@
+SELECT 
+	NUMBER,
+    company,
+    DATE,
+    duedate,
+    description,
+    qty,
+    rate,
+    CONCAT(
+        ROUND(
+            (SUM(rate * taxrate) / 100) + rate,
+            2
+        )
+    ) AS amount_with_tax,
+    SUM(
+        CONCAT(ROUND((rate * taxrate / 100),
+        2))
+    ) AS total_tax,
+    (
+    SELECT
+        CONCAT(ROUND((rate * taxrate / 100),
+        2)) AS total_cgst
+    WHERE
+        custom_item_tax.taxname = "CGST" AND tblitemable.rel_type = "invoice" AND custom_item_tax.itemid = tblitemable.id
+) AS cgst,
+(
+    SELECT
+        CONCAT(ROUND((rate * taxrate / 100),
+        2)) AS total_cgst
+    WHERE
+        custom_item_tax.taxname = "IGST" AND tblitemable.rel_type = "invoice" AND custom_item_tax.itemid = tblitemable.id
+) AS igst,
+(
+    SELECT
+        CONCAT(ROUND((rate * taxrate / 100),
+        2)) AS total_cgst
+    WHERE
+        custom_item_tax.taxname = "SGST" AND tblitemable.rel_type = "invoice" AND custom_item_tax.itemid = tblitemable.id
+) AS sgst,
+STATUS
+    ,
+    invoice_added_from,
+    id,
+    currency_name,
+    custom_invoice.clientid AS cid
+FROM
+    tblitemable
+LEFT JOIN(
+    SELECT
+        id AS invoice_id,
+        NUMBER,
+        DATE,
+        duedate,
+        company,
+        currency,
+    STATUS
+        ,
+        clientid,
+        tblinvoices.addedfrom AS invoice_added_from
+    FROM
+        tblinvoices
+    LEFT JOIN tblclients ON tblclients.userid = tblinvoices.clientid
+) AS custom_invoice
+ON
+    tblitemable.rel_id = custom_invoice.invoice_id AND tblitemable.rel_type = "invoice"
+LEFT JOIN(
+    SELECT
+        id AS currecy_id,
+        NAME AS currency_name
+    FROM
+        tblcurrencies
+) AS custom_currencies
+ON
+    custom_currencies.currecy_id = custom_invoice.currency
+LEFT JOIN(
+    SELECT
+        id AS itemtax_id,
+        itemid,
+        taxrate,
+        taxname
+    FROM
+        tblitem_tax
+) AS custom_item_tax
+ON
+    custom_item_tax.itemid = tblitemable.id
+WHERE
+    tblitemable.rel_type = "invoice"
+GROUP BY
+    custom_item_tax.itemid;
